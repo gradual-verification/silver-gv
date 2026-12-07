@@ -856,10 +856,18 @@ case class TypeChecker(names: NameAnalyser) {
         curMember = oldCurMember
 
       case pq: PQuantifier =>
+        pq match {
+          case bf: PBoundedForall =>
+            bf.vars.toSeq.foreach { bv =>
+              check(bv.start, Int)
+              check(bv.end, Int)
+            }
+          case _ =>
+        }
         val oldCurMember = curMember
         curMember = pq
         pq.boundVars foreach (v => check(v.typ))
-        val expected = if (pq.isInstanceOf[PForall]) Impure else Bool
+        val expected = if (pq.isInstanceOf[PForall] || pq.isInstanceOf[PBoundedForall]) Impure else Bool
         check(pq.body, expected)
         pq.triggers foreach (_.exp.inner.toSeq foreach (tpe => checkTopTyped(tpe, None)))
         pq._typeSubstitutions = pq.body.typeSubstitutions.toList.distinct

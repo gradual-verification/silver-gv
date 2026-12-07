@@ -805,7 +805,17 @@ object FastPrettyPrinter extends FastPrettyPrinterBase with BracketPrettyPrinter
           (if (triggers.isEmpty) nil else space <> ssep(triggers map show, space)) <+>
           show(exp))
       case Forall(v, triggers, exp, low, up) =>
-        parens(text("forall") <+> showVars(v) <+> "::" <>
+        val varDocs = if (low.nonEmpty && up.nonEmpty && low.length == v.length && up.length == v.length) {
+          ssep(
+            v.lazyZip(low).lazyZip(up).map { case (vd, lo, hi) =>
+              showVar(vd) <+> "in" <+> show(lo) <+> "to" <+> show(hi)
+            }.to(collection.immutable.Seq),
+            group(char(',') <> line)
+          )
+        } else {
+          showVars(v)
+        }
+        parens(text("forall") <+> varDocs <+> "::" <>
           (if (triggers.isEmpty) nil else space <> ssep(triggers map show, space)) <+>
           show(exp))
       case ForPerm(vars, resource, exp) =>
