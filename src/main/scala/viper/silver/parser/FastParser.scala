@@ -625,7 +625,7 @@ class FastParser {
     case (a, o, b, c) => PExists(_, a, o, b, c)
   }
 
-  def nonEmptyIdnTypeList[$: P, T](f: PIdnTypeBinding => T): P[PDelimited[T, PSym.Comma]] = P((idnTypeBinding map f).delimited(PSym.Comma, min = 1, max=1))
+  def nonEmptyIdnTypeList[$: P, T](f: PIdnTypeBinding => T): P[PDelimited[T, PSym.Comma]] = P((idnTypeBinding map f).delimited(PSym.Comma, min = 1))
 
   def nonEmptyIdnTypeListQuant[$: P, T](f: PIdnTypeBindingQuant => T): P[PDelimited[T, PSym.Comma]] = P((idnTypeBindingQuant map f).delimited(PSym.Comma, min = 1, max=1))
 
