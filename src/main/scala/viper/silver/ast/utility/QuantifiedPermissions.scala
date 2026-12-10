@@ -161,16 +161,32 @@ object QuantifiedPermissions {
     }
   }
 
+  private def conjoinBounds(vars: Seq[LocalVarDecl], origCond: Exp, source: Forall): Exp = {
+    val boundExps: Seq[Exp] =
+      vars.map(_.localVar).zip(source.lower).map { case (lv, lo) => GeCmp(lv, lo)(source.pos, source.info, source.errT) } ++
+      vars.map(_.localVar).zip(source.upper).map { case (lv, hi) => LtCmp(lv, hi)(source.pos, source.info, source.errT) }
+    if (boundExps.isEmpty) {
+      origCond
+    } else {
+      val bounds = boundExps.tail.foldLeft(boundExps.head)((a, b) => And(a, b)(source.pos, source.info, source.errT))
+      origCond match {
+        case BoolLit(true) => bounds
+        case _ => And(bounds, origCond)(source.pos, source.info, source.errT)
+      }
+    }
+  }
+
   def desugarSourceQuantifiedPermissionSyntax(source: Forall): Seq[Forall] = {
 
 
     source match {
-      case SourceQuantifiedPermissionAssertion(_, Implies(cond, rhs)) if (!rhs.isPure) =>
+      case SourceQuantifiedPermissionAssertion(_, Implies(origCond, rhs)) if (!rhs.isPure) =>
         /* Source forall denotes a quantified permission assertion that potentially
          * needs to be desugared
          */
         val vars = source.variables
         val triggers = source.triggers
+        val cond = conjoinBounds(vars, origCond, source)
 
         rhs match {
           case And(e0, e1) =>
@@ -243,7 +259,8 @@ object QuantifiedPermissions {
             val combinedTriggers : Seq[Trigger] = // cross product
               triggers flatMap ((t:Trigger) => nestedTriggers map ((s:Trigger) => Trigger(t.exps ++ s.exps)(pos = t.pos, info = MakeInfoPair(t.info,s.info), errT = MakeTrafoPair(t.errT,s.errT))))
 
-            val newCond = And(cond, nestedCond)(cond.pos, MakeInfoPair(cond.info,nestedCond.info))
+            val boundedNestedCond = conjoinBounds(nestedVars, nestedCond, nested)
+            val newCond = And(cond, boundedNestedCond)(cond.pos, MakeInfoPair(cond.info, boundedNestedCond.info))
 
             desugarSourceQuantifiedPermissionSyntax(Forall(vars ++ nestedVars, combinedTriggers, Implies(newCond, nestedRhs)(rhs.pos, rhs.info, rhs.errT))(source.pos,MakeInfoPair(source.info, nested.info),MakeTrafoPair(source.errT,nested.errT)))
 
@@ -263,7 +280,11 @@ object QuantifiedPermissions {
           }
           case _ =>
             /* RHS does not need to be desugared (any further) */
-            Seq(source)
+            if (source.lower.nonEmpty || source.upper.nonEmpty) {
+              Seq(Forall(vars, triggers, Implies(cond, rhs)(rhs.pos, rhs.info, rhs.errT))(source.pos, source.info, source.errT))
+            } else {
+              Seq(source)
+            }
         }
 
       case _ =>
